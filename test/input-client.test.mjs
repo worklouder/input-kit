@@ -30,6 +30,7 @@ const deviceInfo = {
         selectedLayerIndex: 1,
         batteryPercentage: 75,
         isCharging: false,
+        name: 'Example Device',
     },
 };
 const selection = { deviceId: 7, profileIndex: 0, layerIndex: 1 };
@@ -542,6 +543,16 @@ test('rejects malformed JSON-RPC errors and missing results with InputProtocolEr
     }
 });
 
+test('accepts a device status without a name', { timeout: 5_000 }, async (t) => {
+    const { client, server } = await connect(t);
+    const incoming = nextRequest(server);
+    const info = client.getDeviceInfo(7);
+    respond(await incoming, { ...deviceInfo, deviceStatus: { ...deviceInfo.deviceStatus, name: undefined } });
+    const { deviceStatus } = await info;
+    assert.equal(deviceStatus.name, undefined);
+    assert.equal(deviceStatus.firmwareVersion, '1.2.3');
+});
+
 test('rejects malformed DeviceInfo results and notifications with InputProtocolError', { timeout: 5_000 }, async (t) => {
     const { client, server, peer } = await connect(t);
     const invalidDeviceInfoResults = [
@@ -550,6 +561,7 @@ test('rejects malformed DeviceInfo results and notifications with InputProtocolE
             ...deviceInfo,
             deviceStatus: { ...deviceInfo.deviceStatus, selectedLayerIndex: 0 },
         },
+        { ...deviceInfo, deviceStatus: { ...deviceInfo.deviceStatus, name: 4 } },
     ];
     for (const invalidDeviceInfo of invalidDeviceInfoResults) {
         const incoming = nextRequest(server);
