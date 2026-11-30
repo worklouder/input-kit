@@ -263,8 +263,6 @@ A `RADIAL` joystick needs at least two sectors, and InputKit rejects a single se
 ]
 ```
 
-Input versions without this default save the joystick without sectors, which leaves the radial menu unusable. To support those versions, send at least two sectors. Other joystick types keep their `sectors` as sent.
-
 #### Layer lighting
 
 `definition.layer.lights` optionally sets the backlight and underglow of the new layer.
