@@ -31,9 +31,12 @@ const CLOSED = 3;
 const utf8Encoder = new TextEncoder();
 // Input allows 65 requests per connection in a rolling 10-second window.
 const REQUEST_SPACING_MS = 160;
-// Input allows 40 device writes per BLE device (60 per USB device) in a rolling
-// 10-second window, shared by all clients. Pace for the stricter BLE budget.
-const DEVICE_REQUEST_SPACING_MS = 250;
+// Input allows 60 device writes per USB device and 40 per BLE device in a rolling
+// 10-second window, shared by all clients. The USB spacing allows at most 59
+// writes per window, which leaves room for timing jitter. Devices use the BLE
+// spacing until Input reports a USB connection.
+const USB_DEVICE_REQUEST_SPACING_MS = 170;
+const BLE_DEVICE_REQUEST_SPACING_MS = 250;
 const DEVICE_RATE_LIMITED_METHODS = new Set(['setActiveProfileLayer', 'setKeyLighting', 'addLayer']);
 const DEVICE_RATE_LIMIT_ERROR_CODE = -32017;
 
@@ -74,7 +77,8 @@ export class JsonRpcTransport extends TypedEventEmitter<TransportEvents> {
     private pending?: PendingRequest;
     private sendTimer?: ReturnType<typeof setTimeout>;
     private nextSendAt = 0;
-    private readonly nextDeviceSendAt = new Map<number, number>();
+    private readonly lastDeviceSendAt = new Map<number, number>();
+    private readonly usbDeviceIds = new Set<number>();
     private readonly requestTimeoutMs: number;
 
     public constructor(options: JsonRpcTransportOptions) {
@@ -242,6 +246,23 @@ export class JsonRpcTransport extends TypedEventEmitter<TransportEvents> {
         });
     }
 
+    /** Records the connection type Input reported, which sets the spacing for device writes. */
+    public setDeviceConnection(deviceId: number, isUsbConnection: boolean): void {
+        if (isUsbConnection) {
+            this.usbDeviceIds.add(deviceId);
+        } else {
+            this.usbDeviceIds.delete(deviceId);
+        }
+    }
+
+    private nextDeviceSendAt(deviceId: number): number {
+        const lastSendAt = this.lastDeviceSendAt.get(deviceId);
+        if (lastSendAt === undefined) return 0;
+        return lastSendAt + (this.usbDeviceIds.has(deviceId)
+            ? USB_DEVICE_REQUEST_SPACING_MS
+            : BLE_DEVICE_REQUEST_SPACING_MS);
+    }
+
     private sendNext(): void {
         const socket = this.socket;
         const request = this.queue[0];
@@ -251,7 +272,7 @@ export class JsonRpcTransport extends TypedEventEmitter<TransportEvents> {
 
         const sendAt = request.deviceId === undefined
             ? this.nextSendAt
-            : Math.max(this.nextSendAt, this.nextDeviceSendAt.get(request.deviceId) ?? 0);
+            : Math.max(this.nextSendAt, this.nextDeviceSendAt(request.deviceId));
         const delay = Math.ceil(sendAt - performance.now());
         if (delay > 0) {
             this.sendTimer = setTimeout(() => {
@@ -270,7 +291,7 @@ export class JsonRpcTransport extends TypedEventEmitter<TransportEvents> {
         const now = performance.now();
         this.nextSendAt = now + REQUEST_SPACING_MS;
         if (request.deviceId !== undefined) {
-            this.nextDeviceSendAt.set(request.deviceId, now + DEVICE_REQUEST_SPACING_MS);
+            this.lastDeviceSendAt.set(request.deviceId, now);
         }
 
         const onSendError = (error: Error): void => {
@@ -376,7 +397,8 @@ export class JsonRpcTransport extends TypedEventEmitter<TransportEvents> {
         this.sendTimer = undefined;
         this.nextSendAt = 0;
         // Device IDs can change after reconnection.
-        this.nextDeviceSendAt.clear();
+        this.lastDeviceSendAt.clear();
+        this.usbDeviceIds.clear();
         if (this.pending) {
             clearTimeout(this.pending.timer);
             this.pending.request.reject(error);

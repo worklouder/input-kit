@@ -365,7 +365,10 @@ test('serializes requests and starts response timers after queueing', { timeout:
 test('spaces device writes per device and other requests by the connection spacing',{ timeout: 5_000 }, async (t) => {
     const { client, server } = await connect(t);
     server.on('request', (frame) => {
-        const results = { setKeyLighting: { applied: true }, getDeviceInfo: deviceInfo };
+        const results = {
+            setKeyLighting: { applied: true },
+            getDeviceInfo: { ...deviceInfo, isUsbConnection: false },
+        };
         respond(frame, results[frame.request.method] ?? { changed: true });
     });
     const frames = [];
@@ -380,6 +383,49 @@ test('spaces device writes per device and other requests by the connection spaci
     assert.ok(info - firstWrite >= 150, 'reads should wait for the connection spacing');
     assert.ok(secondWrite - firstWrite >= 240, 'writes to one device should be spaced about 250 ms apart');
     assert.ok(otherDevice - secondWrite >= 150, 'other devices should wait for the connection spacing');
+});
+
+test('paces device writes by the connection type Input last reported', { timeout: 10_000 }, async (t) => {
+    const { client, server, peer } = await connect(t);
+    const writes = [];
+    server.on('request', (frame) => {
+        if (frame.request.method === 'getDeviceInfo') {
+            respond(frame, deviceInfo);
+        } else {
+            writes.push(frame.receivedAt);
+            respond(frame, { applied: true });
+        }
+    });
+    // Average several gaps so one late timer does not decide the result.
+    const averageGap = async () => {
+        writes.length = 0;
+        await Promise.all(Array.from({ length: 6 }, () => client.setKeyLighting(lighting)));
+        return (writes.at(-1) - writes[0]) / (writes.length - 1);
+    };
+    const reportConnection = async (isUsbConnection) => {
+        const changed = nextEvent(client, 'deviceInfoChanged');
+        peer.send(JSON.stringify({
+            jsonrpc: '2.0',
+            method: 'deviceInfoChanged',
+            params: { deviceId: 7, deviceInfo: { ...deviceInfo, isUsbConnection } },
+        }));
+        await changed;
+    };
+    const assertUsbGap = (gap) => assert.ok(gap >= 165 && gap < 220, 'expected USB spacing, got ' + gap + ' ms');
+    const assertBleGap = (gap) => assert.ok(gap >= 245, 'expected BLE spacing, got ' + gap + ' ms');
+
+    assertBleGap(await averageGap());
+    await client.getDeviceInfo(7);
+    assertUsbGap(await averageGap());
+    await reportConnection(false);
+    assertBleGap(await averageGap());
+    await reportConnection(true);
+    assertUsbGap(await averageGap());
+
+    // Device IDs can change after reconnection, so the connection type is forgotten.
+    await client.close();
+    await client.connect();
+    assertBleGap(await averageGap());
 });
 
 test('reports a device rate limit as a retryable InputDeviceRateLimitError', { timeout: 5_000 }, async (t) => {

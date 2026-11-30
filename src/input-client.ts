@@ -124,6 +124,7 @@ export class InputClient extends TypedEventEmitter<InputClientEvents> {
         const result = await this.transport.request<unknown>('getDeviceInfo', { deviceId });
         const deviceInfo = parseDeviceInfo(result);
         if (!deviceInfo) throw new InputProtocolError('Input returned invalid device information');
+        this.transport.setDeviceConnection(deviceId, deviceInfo.isUsbConnection);
         return deviceInfo;
     }
 
@@ -193,6 +194,10 @@ export class InputClient extends TypedEventEmitter<InputClientEvents> {
                 this.emit('devicesUpdated', decoded.event);
                 break;
             case 'deviceInfoChanged':
+                this.transport.setDeviceConnection(
+                    decoded.event.deviceId,
+                    decoded.event.deviceInfo.isUsbConnection,
+                );
                 this.emit('deviceInfoChanged', decoded.event);
                 break;
             case 'keyTriggered':
