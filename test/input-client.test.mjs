@@ -256,7 +256,7 @@ test('validates the layer definition structure before sending addLayer', { timeo
             /definition\.layer\.layout\.base\[0\]\[1\]\.keycode must be a string/,
         ],
         [
-            { ...definition, layer: { ...layer, layout: { ...layer.layout, joystick: { sectors: [{ a1: 0 }] } } } },
+            { ...definition, layer: { ...layer, layout: { ...layer.layout, joystick: { type: 'RADIAL', sectors: [{ a1: 0 }] } } } },
             /definition\.layer\.layout\.joystick\.sectors\[0\]\.k/,
         ],
         [
@@ -281,7 +281,7 @@ test('validates the layer definition structure before sending addLayer', { timeo
         ...definition,
         os: [0, 1],
         tags: ['example'],
-        layer: { ...layer, os: 1, layout: { ...layer.layout, buttons: [[]], joystick: { type: 'VENDOR', sectors: [{ k: 'KC_UP', a1: 0, a2: 90 }] } } },
+        layer: { ...layer, os: 1, layout: { ...layer.layout, buttons: [[]], joystick: { type: 'VENDOR', sectors: [{ k: 'KC_UP', a1: 0, a2: 0.25 }] } } },
         multiactions: [multiaction],
         smartActions: [{ id: 3, name: 'Docs', type: 'URL_STEP', payload: { url: 'https://example.com' } }],
         actionGroups: [{ id: 1, name: 'Group', actionIds: [1], tags: [] }],
@@ -293,6 +293,44 @@ test('validates the layer definition structure before sending addLayer', { timeo
     assert.deepEqual(frame.request.params.definition, complete);
     respond(frame, { added: true });
     assert.deepEqual(await result, { added: true });
+});
+
+test('validates the layer joystick before sending addLayer', { timeout: 5_000 }, async (t) => {
+    const { client, server, requests } = await connect(t);
+    const { definition } = addLayerOptions;
+    const { layer } = definition;
+    const withJoystick = (joystick) => ({
+        ...addLayerOptions,
+        definition: { ...definition, layer: { ...layer, layout: { ...layer.layout, joystick } } },
+    });
+    const sector = { k: 'KC_A', a1: 0, a2: 0.5 };
+    const invalidJoysticks = [
+        [null, /layout\.joystick must be an object/],
+        [{}, /joystick\.type must be a non-empty string/],
+        ...[undefined, null, '', ' ', 1].map((type) => [{ type, sectors: [] }, /joystick\.type must be a non-empty string/]),
+        [{ type: 'RADIAL', sectors: {} }, /joystick\.sectors must be an array/],
+        [{ type: 'RADIAL', sectors: [sector] }, /RangeError: .*joystick\.sectors must be omitted, empty, or have at least two/],
+    ];
+    for (const [joystick, error] of invalidJoysticks) {
+        await assert.rejects(client.addLayer(withJoystick(joystick)), error);
+    }
+    assert.equal(requests.length, 0);
+
+    const validJoysticks = [
+        { type: 'RADIAL' },
+        { type: 'RADIAL', sectors: [] },
+        { type: 'RADIAL', sectors: [sector, { k: 'KC_B', a1: 0.5, a2: 1 }] },
+        { type: 'VENDOR', sectors: [sector] },
+    ];
+    for (const joystick of validJoysticks) {
+        const options = withJoystick(joystick);
+        const incoming = nextRequest(server);
+        const result = client.addLayer(options);
+        const frame = await incoming;
+        assert.deepEqual(frame.request.params, options);
+        respond(frame, { added: true });
+        assert.deepEqual(await result, { added: true });
+    }
 });
 
 test('validates layer lighting before sending addLayer', { timeout: 5_000 }, async (t) => {
