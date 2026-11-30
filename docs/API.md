@@ -100,8 +100,11 @@ interface DeviceStatus {
   selectedLayerIndex?: number;   // one-based
   batteryPercentage?: number;    // 0–100
   isCharging?: boolean;
+  name?: string;                 // custom or factory name
 }
 ```
+
+`deviceStatus.name` is the name stored on the device. It is missing when the firmware does not report one, so fall back to a label based on `deviceType`. Names are not unique and can change, so do not use them to identify a device. Renaming a device in Input does not currently trigger `deviceInfoChanged`; call `getDeviceInfo` to read the latest name available to Input.
 
 ### `setActiveProfileLayer(options: SetActiveProfileLayerOptions): Promise<{ changed: true }>`
 

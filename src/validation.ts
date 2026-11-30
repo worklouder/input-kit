@@ -320,7 +320,8 @@ function parseDeviceStatus(value: unknown): DeviceStatus | undefined {
                 !Number.isFinite(value.batteryPercentage) ||
                 value.batteryPercentage < 0 ||
                 value.batteryPercentage > 100)) ||
-        (value.isCharging !== undefined && typeof value.isCharging !== 'boolean')
+        (value.isCharging !== undefined && typeof value.isCharging !== 'boolean') ||
+        (value.name !== undefined && typeof value.name !== 'string')
     ) {
         return undefined;
     }
@@ -331,6 +332,7 @@ function parseDeviceStatus(value: unknown): DeviceStatus | undefined {
         selectedLayerIndex: value.selectedLayerIndex,
         batteryPercentage: value.batteryPercentage,
         isCharging: value.isCharging,
+        name: value.name,
     };
 }
 

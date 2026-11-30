@@ -30,6 +30,8 @@ export interface DeviceStatus {
     selectedLayerIndex?: number;
     batteryPercentage?: number;
     isCharging?: boolean;
+    /** Custom or factory name stored on the device. Missing when the firmware does not report one. */
+    name?: string;
 }
 
 export interface DeviceInfo {
