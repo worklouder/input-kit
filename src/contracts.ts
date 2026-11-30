@@ -119,17 +119,26 @@ export interface LayerKey {
     keycode: string;
 }
 
+/**
+ * One joystick sector. Angles are fractions of a full turn, from 0 to 1, clockwise from the
+ * right. A sector that crosses 0 has an `a2` lower than its `a1`.
+ */
 export interface JoystickSector {
     /** Keycode of the sector. */
     k: string;
-    /** Start angle. */
+    /** Start angle, as a fraction of a full turn. */
     a1: number;
-    /** End angle. */
+    /** End angle, as a fraction of a full turn. */
     a2: number;
 }
 
 export interface LayerJoystick {
+    /** Must not be empty. Use `RADIAL` for a radial menu. */
     type: string;
+    /**
+     * A `RADIAL` joystick needs at least two sectors. When they are omitted or empty, Input uses
+     * the default sectors of a new layer. Other types keep their sectors as sent.
+     */
     sectors?: JoystickSector[];
 }
 

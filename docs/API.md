@@ -186,7 +186,7 @@ interface LayerLayout {
   base: LayerKey[][];     // rows of { keycode: string }
   encoders: LayerKey[][];
   buttons?: LayerKey[][];
-  joystick?: { type: string; sectors?: { k: string; a1: number; a2: number }[] };
+  joystick?: LayerJoystick; // see Joystick
 }
 
 interface LayerAction {
@@ -234,6 +234,34 @@ Fields that take a fixed set of values, such as `os`, `actionType`, and Smart Ac
 Input also checks what InputKit cannot: the layout rows must match the target device's key layout, each keycode must exist, and groups may only reference IDs defined in the same definition. The request also fails if the profile already has six layers or another configuration change conflicts with the request. Input reports these as `InputApiError`.
 
 When the device is open in Input's main window, the window adds the layer to its current configuration, including the user's unsaved edits, and saves it after its usual countdown. `{ added: true }` then means the window has the layer, not that the device has saved it. If that save fails, Input shows the error to the user rather than to your application. The profile and six-layer checks apply to the window's configuration, and the request fails with `InputApiError` code `-32013` if the window does not answer within 5 seconds. Otherwise, Input adds the layer to the configuration last saved to the device and resolves once the device has it.
+
+#### Joystick
+
+`definition.layer.layout.joystick` is required on devices with a joystick. Omit it for other devices.
+
+```ts
+interface LayerJoystick {
+  type: string;
+  sectors?: JoystickSector[];
+}
+
+interface JoystickSector {
+  k: string;  // keycode
+  a1: number; // start angle, 0 to 1
+  a2: number; // end angle, 0 to 1
+}
+```
+
+`type` must not be empty. Use `RADIAL` for a radial menu. `a1` and `a2` are fractions of a full turn, clockwise from the right. A sector that crosses `0` has an `a2` lower than its `a1`. InputKit does not check the angles.
+
+A `RADIAL` joystick needs at least two sectors, and InputKit rejects a single sector with a `RangeError`. When `sectors` is omitted or empty, InputKit sends it unchanged and Input uses the default sectors of a new layer:
+
+```json
+[
+  { "k": "KI_X", "a1": 0.1875, "a2": 0.3125 },
+  { "k": "KC_NONE", "a1": 0.3125, "a2": 0.1875 }
+]
+```
 
 #### Layer lighting
 

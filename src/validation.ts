@@ -141,14 +141,25 @@ function assertLayer(path: string, layer: unknown): void {
     assertKeyRows(`${path}.layout.encoders`, layout.encoders);
     if (layout.buttons !== undefined) assertKeyRows(`${path}.layout.buttons`, layout.buttons);
     if (layout.joystick !== undefined) {
-        assertRecord(`${path}.layout.joystick`, layout.joystick);
-        const { sectors } = layout.joystick;
-        if (sectors !== undefined) {
-            assertArray(`${path}.layout.joystick.sectors`, sectors, (sector, sectorPath) => {
-                assertRecord(sectorPath, sector);
-                assertString(`${sectorPath}.k`, sector.k);
-            });
-        }
+        assertJoystick(`${path}.layout.joystick`, layout.joystick);
+    }
+}
+
+function assertJoystick(path: string, joystick: unknown): void {
+    assertRecord(path, joystick);
+    const { type, sectors } = joystick;
+    if (typeof type !== 'string' || type.trim() === '') {
+        throw new TypeError(`${path}.type must be a non-empty string`);
+    }
+    if (sectors !== undefined) {
+        assertArray(`${path}.sectors`, sectors, (sector, sectorPath) => {
+            assertRecord(sectorPath, sector);
+            assertString(`${sectorPath}.k`, sector.k);
+        });
+    }
+    // Input fills in missing or empty radial sectors, but rejects a single one.
+    if (type === 'RADIAL' && Array.isArray(sectors) && sectors.length === 1) {
+        throw new RangeError(`${path}.sectors must be omitted, empty, or have at least two sectors when type is RADIAL`);
     }
 }
 
